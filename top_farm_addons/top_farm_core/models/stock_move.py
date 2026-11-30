@@ -300,15 +300,17 @@ class StockMove(models.Model):
 
     def _farm_relot(self, brooding, source_lot, flock, qty, conversion):
         """Re-label `qty` birds of `source_lot` in `brooding` as `flock`: out to the conversion location under
-        the hatchery lot, back in under the flock lot. Both moves are valued at the product cost, so the stock
-        value does not change and, the conversion location having no account, no journal entry is posted."""
+        the hatchery lot, back in under the flock lot. The outgoing move is valued first so the flock lot
+        receives the exact cost of `source_lot` (not product average cost), and the conversion location having
+        no account, no journal entry is posted."""
         self.ensure_one()
         product = self.product_id
         label = _("Flock lot %(flock)s from %(lot)s", flock=flock.name, lot=source_lot.name)
-        price_unit = self.price_unit or product.standard_price
-        moves = self.env['stock.move']
-        for source, destination, lot in ((brooding, conversion, source_lot), (conversion, brooding, flock)):
-            moves |= self.create({
+        out_price = (source_lot.standard_price if product.lot_valuated and source_lot.standard_price
+                     else (self.price_unit or product.standard_price))
+
+        def _make_move(source, destination, lot, price_unit):
+            return self.create({
                 'product_id': product.id,
                 'uom_id': product.uom_id.id,
                 'product_uom_qty': qty,
@@ -332,20 +334,30 @@ class StockMove(models.Model):
                     'picked': True,
                 })],
             })
-        moves._action_done()
-        if any(move.state != 'done' for move in moves):
+
+        out_move = _make_move(brooding, conversion, source_lot, out_price)
+        out_move._action_done()
+        if out_move.state != 'done':
             raise UserError(_("The chicks of lot %s could not be re-labelled as their flock lot.", source_lot.name))
-        incoming_cost = 0.0
-        if moves and len(moves) == 2:
-            incoming_cost = abs(moves[0].value) if moves[0].value else (abs(self.value) if self.value else (price_unit * qty))
-            moves[1].value = incoming_cost
-            if hasattr(moves[1], 'remaining_value') and moves[1].remaining_value:
-                moves[1].remaining_value = incoming_cost
-            if qty:
-                moves[1].price_unit = incoming_cost / qty
-            chick_cost = incoming_cost
-        else:
-            chick_cost = abs(self.value) if self.value else (price_unit * qty)
+
+        incoming_cost = abs(out_move.value) if out_move.value else (abs(self.value) if self.value else (out_price * qty))
+        unit_cost = incoming_cost / qty if qty else out_price
+        if product.lot_valuated and qty:
+            # Odoo 20 reads lot.standard_price for incoming lot-valuated inventory moves
+            flock_sudo = flock.sudo().with_company(self.company_id)
+            total_qty = flock.initial_bird_count + qty
+            new_unit = (flock.chick_cost + incoming_cost) / total_qty if flock.initial_bird_count and total_qty else unit_cost
+            flock_sudo.with_context(disable_auto_revaluation=True).standard_price = new_unit
+
+        in_move = _make_move(conversion, brooding, flock, unit_cost)
+        in_move._action_done()
+        if in_move.state != 'done':
+            raise UserError(_("The chicks of lot %s could not be re-labelled as their flock lot.", source_lot.name))
+        if not in_move.value and incoming_cost:
+            in_move.value = incoming_cost
+            if hasattr(in_move, 'remaining_value') and in_move.remaining_value:
+                in_move.remaining_value = incoming_cost
+        chick_cost = in_move.value or incoming_cost
         values = {
             'is_flock_batch': True,
             'initial_bird_count': flock.initial_bird_count + round(qty),

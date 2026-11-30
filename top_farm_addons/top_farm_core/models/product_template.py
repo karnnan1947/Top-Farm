@@ -29,14 +29,18 @@ class ProductTemplate(models.Model):
         if self.is_farm_bird:
             self.is_storable = True
             self.tracking = 'lot'
+            self.lot_valuated = True
 
-    @api.constrains('is_farm_bird', 'is_storable', 'tracking')
+    @api.constrains('is_farm_bird', 'is_storable', 'tracking', 'lot_valuated')
     def _check_farm_bird_tracking(self):
         for template in self:
-            if template.is_farm_bird and (not template.is_storable or template.tracking != 'lot'):
+            if template.is_farm_bird and (
+                not template.is_storable or template.tracking != 'lot' or not template.lot_valuated
+            ):
                 raise ValidationError(_(
-                    "Live farm bird products must be tracked in inventory by lots: flocks are lots. "
-                    "Check 'Track Inventory' with 'By Lots' on %s.", template.display_name))
+                    "Live farm bird products must be tracked and valuated by lots: flocks are lots. "
+                    "Check 'Track Inventory' by 'Lots' and 'Valuation by Lot/Serial' on %s.",
+                    template.display_name))
 
     def write(self, vals):
         # The flock lots of a bird product follow its type (layer flock or broiler batch): it cannot change once
