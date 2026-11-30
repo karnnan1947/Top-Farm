@@ -127,6 +127,12 @@ class FarmFeedLog(models.Model):
             if not log.location_id.get_live_bird_count(log.flock_lot_id):
                 raise UserError(_("Flock %(flock)s has no live birds in %(location)s.",
                                   flock=log.flock_lot_id.name, location=log.location_id.display_name))
+            if log.flock_lot_id.flock_type == 'layer' and log.flock_lot_id.flock_stage == 'laying' \
+                    and log.location_id.farm_hierarchy_level != 'cage':
+                raise UserError(_(
+                    "Flock %(flock)s is in the Laying Phase, but %(location)s is not a cage. "
+                    "Allocate the birds from brooding to cages first so laying feed is staged for egg cost.",
+                    flock=log.flock_lot_id.name, location=log.location_id.display_name))
             if log.feeding_phase == 'broiler':
                 # Feed, medication and vaccines of a broiler batch are capitalized into it, not expensed
                 log._check_availability(log.line_ids)

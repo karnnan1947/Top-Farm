@@ -124,14 +124,21 @@ class FarmCageAllocationWizard(models.TransientModel):
         if not warehouse.int_type_id:
             raise UserError(_("No internal transfer operation type found for %s.", brooding.company_id.name))
         picking = self._move_birds(warehouse.int_type_id, brooding, lot, per_cage)
-        lot._advance_to_rearing()
+        lot.invalidate_recordset(['flock_location_ids'])
         lot.message_post(body=_(
             "%(user)s allocated %(total)s birds from %(brooding)s to the cages (%(picking)s): %(detail)s. "
-            "%(left)s birds remain in brooding.",
+            "%(left)s birds remain in %(brooding)s.",
             user=self.env.user.name, total=f"{total:g}", brooding=brooding.display_name, picking=picking.name,
             detail=", ".join(f"{cage.name} {qty:g}" for cage, qty in per_cage.items()),
             left=f"{available - total:g}"),
             subtype_xmlid='mail.mt_note')
+        if lot.flock_stage == 'brooding' and not lot._get_brooding_locations() and lot._get_cage_locations():
+            lot._advance_to_rearing()
+        elif lot.flock_stage == 'brooding':
+            lot.message_post(body=_(
+                "Flock remains in Brooding until all remaining birds in %(brooding)s are allocated to cages.",
+                brooding=", ".join(lot._get_brooding_locations().mapped('display_name'))),
+                subtype_xmlid='mail.mt_note')
         return {'type': 'ir.actions.act_window_close'}
 
     def _move_birds(self, picking_type, brooding, lot, per_cage):

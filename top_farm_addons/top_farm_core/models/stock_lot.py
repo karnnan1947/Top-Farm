@@ -121,6 +121,9 @@ class StockLot(models.Model):
     can_rollback_to_rearing = fields.Boolean(
         string='Can Rollback to Rearing', compute='_compute_can_rollback',
         help="Manager rollback to Rearing is permitted only if no egg collections or culling have occurred.")
+    has_birds_in_brooding = fields.Boolean(
+        string='Has Birds in Brooding', compute='_compute_has_birds_in_brooding',
+        help="True while live birds of this flock are still housed in a brooding nursery.")
 
     # -------------------------------------------------------------------------
     # CRUD
@@ -218,9 +221,19 @@ class StockLot(models.Model):
         for lot in self:
             lot.flock_location_ids = houses.get(lot._origin.id, self.env['stock.location'])
 
+    def _compute_has_birds_in_brooding(self):
+        for lot in self:
+            lot.has_birds_in_brooding = bool(lot.is_flock_batch and lot._origin._get_brooding_locations())
+
     def _compute_can_rollback(self):
         for lot in self:
-            lot.can_rollback_to_brooding = (lot.flock_type == 'broiler' and lot.flock_stage == 'growing')
+            broiler_ok = (lot.flock_type == 'broiler' and lot.flock_stage == 'growing')
+            layer_brooding_ok = (
+                lot.flock_type == 'layer' and lot.flock_stage == 'rearing'
+                and bool(lot._origin._get_brooding_locations())
+                and not lot._origin._get_cage_locations()
+            )
+            lot.can_rollback_to_brooding = broiler_ok or layer_brooding_ok
             lot.can_rollback_to_rearing = (lot.flock_type == 'layer' and lot.flock_stage == 'laying')
 
     # -------------------------------------------------------------------------
@@ -275,6 +288,29 @@ class StockLot(models.Model):
     def _get_brooding_locations(self):
         self.ensure_one()
         return self.flock_location_ids.filtered(lambda l: l.farm_hierarchy_level == 'brooding')
+
+    def _get_cage_locations(self):
+        self.ensure_one()
+        return self.flock_location_ids.filtered(lambda l: l.farm_hierarchy_level == 'cage')
+
+    def _check_layer_cage_allocated(self):
+        """Layer flocks cannot leave Brooding or enter Laying while live birds remain in a brooding nursery
+        or before live birds are housed in cages."""
+        self.ensure_one()
+        if self.flock_type != 'layer':
+            return
+        brooding = self._get_brooding_locations()
+        if brooding:
+            raise UserError(_(
+                "Flock %(flock)s still has live birds in %(brooding)s. Allocate all birds to cages before "
+                "moving out of Brooding or starting the Laying Phase.",
+                flock=self.name, brooding=", ".join(brooding.mapped('display_name')),
+            ))
+        if not self._get_cage_locations():
+            raise UserError(_(
+                "Flock %(flock)s has no live birds housed in cages. Use 'Allocate to Cages' first.",
+                flock=self.name,
+            ))
 
     # -------------------------------------------------------------------------
     # BROILER BATCH COSTING
@@ -381,6 +417,7 @@ class StockLot(models.Model):
         self.ensure_one()
         if self.flock_stage != 'brooding' or self.flock_type == 'broiler':
             return
+        self._check_layer_cage_allocated()
         self.write({'flock_stage': 'rearing', 'cage_allocation_date': fields.Date.context_today(self)})
         self._post_stage_note(_("Brooding is over: flock moved to Rearing / Pre-Laying at %(age)s weeks.",
                                 age=f"{self.flock_age_weeks:.1f}"))
@@ -398,6 +435,7 @@ class StockLot(models.Model):
         self.ensure_one()
         if self.flock_stage != 'rearing':
             raise UserError(_("Only flocks in 'Rearing / Pre-Laying' stage can be transitioned to 'Laying'."))
+        self._check_layer_cage_allocated()
         self.write({
             'flock_stage': 'laying',
             'laying_start_date': fields.Date.context_today(self),
@@ -427,8 +465,18 @@ class StockLot(models.Model):
         return True
 
     def action_back_to_brooding(self):
-        """Manager button: correct a broiler batch that was moved to Growing by mistake."""
+        """Manager button: revert an unharvested broiler batch from Growing, or an unallocated layer flock
+        from Rearing while its birds are still in brooding."""
         self.ensure_one()
+        if self.flock_type == 'layer':
+            self._check_flock_stage_change(['rearing'], flock_type='layer')
+            if not self.can_rollback_to_brooding:
+                raise UserError(_("Cannot revert this layer flock to Brooding: birds have already been allocated "
+                                  "to cages or downstream transactions have occurred."))
+            self.write({'flock_stage': 'brooding', 'cage_allocation_date': False})
+            self._post_stage_note(_("Flock moved back to Brooding by %(user)s at %(age)s weeks.",
+                                    user=self.env.user.name, age=f"{self.flock_age_weeks:.1f}"))
+            return True
         self._check_flock_stage_change(['growing'], flock_type='broiler')
         if not self.can_rollback_to_brooding:
             raise UserError(_("Cannot revert this broiler batch to Brooding: downstream transactions (such as harvests) "

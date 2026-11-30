@@ -195,6 +195,8 @@ class StockLot(models.Model):
         """Rearing flocks that are old enough and sustain the hen-day benchmark: alert the Farm Managers once,
         or start the Laying Phase in automatic mode. The calendar never forces the transition."""
         for flock in self.filtered(lambda l: l.is_flock_batch and l.flock_stage == 'rearing'):
+            if flock.flock_type == 'layer' and (flock._get_brooding_locations() or not flock._get_cage_locations()):
+                continue
             company = flock.company_id or self.env.company
             if not flock.farm_arrival_date or flock.flock_age_weeks < company.laying_min_age_weeks:
                 continue
@@ -296,4 +298,5 @@ class StockLot(models.Model):
                 egg_count = self.env['farm.egg.collection'].search_count(
                     [('flock_lot_id', '=', lot.id), ('state', '=', 'done')])
                 if egg_count > 0 or lot.broiler_harvest_count > 0:
+                    lot.can_rollback_to_brooding = False
                     lot.can_rollback_to_rearing = False
