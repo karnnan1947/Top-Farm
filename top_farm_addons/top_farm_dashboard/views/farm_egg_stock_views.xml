@@ -56,6 +56,10 @@
                 <field name="flock_lot_id"/>
                 <field name="product_id"/>
                 <field name="lot_id"/>
+                <filter name="filter_active" string="Active Batches"
+                        domain="[('flock_lot_id.flock_stage', 'not in', ('spent', 'closed'))]"/>
+                <filter name="filter_closed" string="Spent / Closed"
+                        domain="[('flock_lot_id.flock_stage', 'in', ('spent', 'closed'))]"/>
                 <separator/>
                 <filter name="grade_jumbo" string="Jumbo" domain="[('grade', '=', 'jumbo')]"/>
                 <filter name="grade_large" string="Large" domain="[('grade', '=', 'large')]"/>
@@ -78,7 +82,7 @@
         <field name="res_model">farm.egg.stock.report</field>
         <field name="view_mode">pivot,graph,list</field>
         <field name="search_view_id" ref="view_farm_egg_stock_search"/>
-        <field name="context">{'search_default_group_flock': 1, 'search_default_group_cage': 1}</field>
+        <field name="context">{'search_default_filter_active': 1, 'search_default_group_flock': 1, 'search_default_group_cage': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 No eggs currently on hand.

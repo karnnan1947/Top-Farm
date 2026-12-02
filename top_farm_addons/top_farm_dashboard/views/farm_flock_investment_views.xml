@@ -52,6 +52,11 @@
                 <field name="flock_lot_id"/>
                 <field name="farm_location_id"/>
                 <field name="product_id"/>
+                <filter name="filter_active" string="Active Batches"
+                        domain="[('flock_stage', 'not in', ('spent', 'closed'))]"/>
+                <filter name="filter_closed" string="Spent / Closed"
+                        domain="[('flock_stage', 'in', ('spent', 'closed'))]"/>
+                <separator/>
                 <filter name="filter_pre_laying" string="Still Accumulating"
                         domain="[('flock_stage', 'in', ('brooding', 'rearing'))]"/>
                 <filter name="filter_locked" string="Locked (Laying or Spent)"
@@ -77,7 +82,7 @@
         <field name="res_model">farm.flock.investment.report</field>
         <field name="view_mode">pivot,graph,list</field>
         <field name="domain">[('flock_type', '=', 'layer')]</field>
-        <field name="context">{'search_default_group_flock': 1}</field>
+        <field name="context">{'search_default_filter_active': 1, 'search_default_group_flock': 1}</field>
         <field name="search_view_id" ref="view_farm_flock_investment_search"/>
         <field name="view_ids" eval="[(5, 0, 0),
             (0, 0, {'view_mode': 'pivot', 'view_id': ref('view_farm_flock_investment_pivot')}),
@@ -152,7 +157,7 @@
                 <field name="flock_lot_id" string="Broiler Batch"/>
                 <field name="farm_location_id"/>
                 <field name="product_id"/>
-                <filter name="filter_live" string="Live Batches (Rearing Cost in WIP)"
+                <filter name="filter_live" string="Active Batches"
                         domain="[('flock_stage', 'in', ('brooding', 'growing', 'harvesting'))]"/>
                 <filter name="filter_closed" string="Closed Batches" domain="[('flock_stage', '=', 'closed')]"/>
                 <separator/>
@@ -178,7 +183,7 @@
         <field name="res_model">farm.flock.investment.report</field>
         <field name="view_mode">pivot,graph,list</field>
         <field name="domain">[('flock_type', '=', 'broiler')]</field>
-        <field name="context">{'search_default_group_flock': 1}</field>
+        <field name="context">{'search_default_filter_live': 1, 'search_default_group_flock': 1}</field>
         <field name="search_view_id" ref="view_farm_broiler_investment_search"/>
         <field name="view_ids" eval="[(5, 0, 0),
             (0, 0, {'view_mode': 'pivot', 'view_id': ref('view_farm_broiler_investment_pivot')}),

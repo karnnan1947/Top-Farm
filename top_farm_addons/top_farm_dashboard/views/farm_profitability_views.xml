@@ -63,6 +63,11 @@
                 <field name="flock_lot_id"/>
                 <field name="farm_location_id"/>
                 <field name="cage_location_id"/>
+                <filter name="filter_active" string="Active Batches"
+                        domain="[('flock_lot_id.flock_stage', 'not in', ('spent', 'closed'))]"/>
+                <filter name="filter_closed" string="Spent / Closed"
+                        domain="[('flock_lot_id.flock_stage', 'in', ('spent', 'closed'))]"/>
+                <separator/>
                 <filter name="low_margin" string="Low-margin flocks" domain="[('low_margin', '=', True)]"/>
                 <separator/>
                 <group>
@@ -78,6 +83,8 @@
         <field name="name">Flock Lifetime Profitability</field>
         <field name="res_model">farm.profitability.report</field>
         <field name="view_mode">pivot,graph,list</field>
+        <field name="search_view_id" ref="view_farm_profitability_search"/>
+        <field name="context">{'search_default_filter_active': 1}</field>
     </record>
 
     <record id="view_farm_revenue_allocation_list" model="ir.ui.view">
@@ -110,9 +117,35 @@
             </pivot>
         </field>
     </record>
+    <record id="view_farm_revenue_allocation_search" model="ir.ui.view">
+        <field name="name">farm.revenue.allocation.search</field>
+        <field name="model">farm.revenue.allocation</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="flock_lot_id"/>
+                <field name="farm_location_id"/>
+                <field name="cage_location_id"/>
+                <filter name="filter_active" string="Active Batches"
+                        domain="[('flock_lot_id.flock_stage', 'not in', ('spent', 'closed'))]"/>
+                <filter name="filter_closed" string="Spent / Closed"
+                        domain="[('flock_lot_id.flock_stage', 'in', ('spent', 'closed'))]"/>
+                <separator/>
+                <filter name="filter_date" string="Invoice Date" date="date"/>
+                <group>
+                    <filter name="group_flock" string="Flock" context="{'group_by': 'flock_lot_id'}"/>
+                    <filter name="group_farm" string="Farm" context="{'group_by': 'farm_location_id'}"/>
+                    <filter name="group_cage" string="Cage" context="{'group_by': 'cage_location_id'}"/>
+                    <filter name="group_grade" string="Grade / Meat" context="{'group_by': 'grade'}"/>
+                    <filter name="group_month" string="Month" context="{'group_by': 'date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
     <record id="action_farm_revenue_allocation" model="ir.actions.act_window">
         <field name="name">Flock Revenue Allocation</field>
         <field name="res_model">farm.revenue.allocation</field>
         <field name="view_mode">pivot,list</field>
+        <field name="search_view_id" ref="view_farm_revenue_allocation_search"/>
+        <field name="context">{'search_default_filter_active': 1}</field>
     </record>
 </odoo>

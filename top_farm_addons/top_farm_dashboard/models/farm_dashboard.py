@@ -143,6 +143,8 @@ class FarmDashboard(models.AbstractModel):
                       ('flock_lot_id.flock_type', '=', 'layer'), ('date', '>=', date_from), ('date', '<=', date_to)]
         if flock_id:
             col_domain.append(('flock_lot_id', '=', flock_id))
+        else:
+            col_domain.append(('flock_lot_id.flock_stage', 'not in', FLOCK_END_STAGES))
         Collection = env['farm.egg.collection']
         totals = Collection._read_group(
             col_domain, [], ['qty_jumbo:sum', 'qty_large:sum', 'qty_medium:sum', 'qty_damage:sum',
@@ -169,6 +171,9 @@ class FarmDashboard(models.AbstractModel):
         if flock_id:
             log_domain.append(('lot_id', '=', flock_id))
             bi_domain.append(('flock_lot_id', '=', flock_id))
+        else:
+            log_domain.append(('lot_id.flock_stage', 'not in', FLOCK_END_STAGES))
+            bi_domain.append(('flock_lot_id.flock_stage', 'not in', FLOCK_END_STAGES))
         dead, base = env['farm.mortality.bi']._read_group(
             bi_domain, [], ['dead_bird_count:sum', 'population_base:sum'])[0]
         dead, base = dead or 0, base or 0
@@ -190,6 +195,8 @@ class FarmDashboard(models.AbstractModel):
                     ('date', '>=', t_from), ('date', '<=', date_to)]
         if flock_id:
             t_domain.append(('flock_lot_id', '=', flock_id))
+        else:
+            t_domain.append(('flock_lot_id.flock_stage', 'not in', FLOCK_END_STAGES))
         rows = Collection._read_group(
             t_domain, ['date:day'], ['qty_jumbo:sum', 'qty_large:sum', 'qty_medium:sum', 'qty_damage:sum',
                                      'total_egg_qty:sum', 'confirmed_live_bird_count:sum'])

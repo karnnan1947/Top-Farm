@@ -186,7 +186,9 @@ export class LayerDashboard extends FarmDashboardBase {
     }
 
     get flockDomain() {
-        return this.flockId ? [["flock_lot_id", "=", this.flockId]] : [];
+        return this.flockId
+            ? [["flock_lot_id", "=", this.flockId]]
+            : [["flock_lot_id.flock_stage", "not in", ["spent", "closed"]]];
     }
 
     openCollections() {
@@ -218,7 +220,9 @@ export class LayerDashboard extends FarmDashboardBase {
             ["state", "=", "done"],
             ["lot_id.flock_type", "=", "layer"],
             ...this.periodDomain,
-            ...(this.flockId ? [["lot_id", "=", this.flockId]] : []),
+            ...(this.flockId
+                ? [["lot_id", "=", this.flockId]]
+                : [["lot_id.flock_stage", "not in", ["spent", "closed"]]]),
         ]);
     }
 

@@ -107,6 +107,11 @@
                 <field name="lot_id"/>
                 <field name="location_id"/>
                 <field name="farm_location_id"/>
+                <filter name="filter_active" string="Active Batches"
+                        domain="[('lot_id.flock_stage', 'not in', ('spent', 'closed'))]"/>
+                <filter name="filter_closed" string="Spent / Closed"
+                        domain="[('lot_id.flock_stage', 'in', ('spent', 'closed'))]"/>
+                <separator/>
                 <filter name="waiting" string="Waiting Approval" domain="[('state', '=', 'waiting_approval')]"/>
                 <filter name="done" string="Scrapped" domain="[('state', '=', 'done')]"/>
                 <filter name="draft" string="Draft" domain="[('state', '=', 'draft')]"/>
@@ -166,5 +171,6 @@
         <field name="view_mode">pivot,graph,list</field>
         <field name="domain">[('state', '=', 'done')]</field>
         <field name="search_view_id" ref="view_farm_mortality_log_search"/>
+        <field name="context">{'search_default_filter_active': 1}</field>
     </record>
 </odoo>

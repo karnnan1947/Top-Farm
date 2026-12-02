@@ -58,6 +58,11 @@
                 <field name="cage_location_id"/>
                 <field name="destination_location_id"/>
                 <field name="product_id"/>
+                <filter name="filter_active" string="Active Batches"
+                        domain="[('flock_lot_id.flock_stage', 'not in', ('spent', 'closed'))]"/>
+                <filter name="filter_closed" string="Spent / Closed"
+                        domain="[('flock_lot_id.flock_stage', 'in', ('spent', 'closed'))]"/>
+                <separator/>
                 <filter name="filter_date" string="Date" date="date"/>
                 <separator/>
                 <filter name="grade_large" string="Large" domain="[('grade', '=', 'large')]"/>
@@ -81,5 +86,6 @@
         <field name="res_model">farm.egg.report</field>
         <field name="view_mode">pivot,graph,list</field>
         <field name="search_view_id" ref="view_farm_egg_report_search"/>
+        <field name="context">{'search_default_filter_active': 1}</field>
     </record>
 </odoo>
