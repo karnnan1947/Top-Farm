@@ -142,8 +142,7 @@ class FarmFeedLog(models.Model):
             med_lines = log.line_ids.filtered('is_medication')
             feed_lines = log.line_ids - med_lines
             staged = log.feeding_phase == 'laying' and feed_lines
-            consume_now = med_lines if staged else log.line_ids
-            log._check_availability(consume_now)
+            log._check_availability(log.line_ids)
             if med_lines:
                 log._consume(med_lines, log.company_id.farm_medication_consumption_location_id)
             if feed_lines and not staged:
@@ -277,6 +276,13 @@ class FarmFeedLogLine(models.Model):
     source_location_id = fields.Many2one(
         'stock.location', string='Source Silo / Store', required=True, check_company=True,
         domain="[('usage', '=', 'internal')]")
+    available_qty = fields.Float(
+        string='Available Qty', compute='_compute_availability', digits='Product Unit',
+        help="Free on-hand quantity of this product currently available in the selected Source Silo / Store.")
+    availability_status = fields.Selection([
+        ('available', 'Available'),
+        ('insufficient', 'Insufficient Stock'),
+    ], string='Availability', compute='_compute_availability')
     quantity = fields.Float(string='Quantity', required=True, digits='Product Unit')
     uom_id = fields.Many2one('uom.uom', string='UoM', related='product_id.uom_id', readonly=True)
 
@@ -284,6 +290,33 @@ class FarmFeedLogLine(models.Model):
     def _compute_is_medication(self):
         for line in self:
             line.is_medication = line.product_id.farm_input_type == 'medication'
+
+    @api.depends(
+        'product_id', 'source_location_id', 'quantity', 'log_id.state',
+        'log_id.line_ids.product_id', 'log_id.line_ids.source_location_id', 'log_id.line_ids.quantity',
+    )
+    def _compute_availability(self):
+        """Show live free stock in the chosen source warehouse/silo and flag shortages on the line."""
+        for line in self:
+            if not line.product_id or not line.source_location_id or line.log_id.state in ('reconciled', 'cancelled'):
+                line.available_qty = 0.0
+                line.availability_status = False
+                continue
+            if not line.product_id.is_storable:
+                line.available_qty = 0.0
+                line.availability_status = 'available'
+                continue
+            uom = line.product_id.uom_id
+            available = line.product_id.with_context(location=line.source_location_id.id).free_qty
+            siblings = line.log_id.line_ids.filtered(
+                lambda l: l.product_id == line.product_id and l.source_location_id == line.source_location_id
+            )
+            needed = sum(l._get_qty_in(uom) for l in (siblings or line))
+            line.available_qty = available
+            if uom.compare(available, 0) <= 0 or uom.compare(available, needed) < 0:
+                line.availability_status = 'insufficient'
+            else:
+                line.availability_status = 'available'
 
     @api.constrains('quantity', 'product_id')
     def _check_line(self):

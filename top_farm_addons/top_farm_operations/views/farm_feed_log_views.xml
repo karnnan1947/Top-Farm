@@ -42,11 +42,16 @@
                     <notebook>
                         <page string="Feed &amp; Medication" name="lines">
                             <field name="line_ids" readonly="state != 'draft'">
-                                <list editable="bottom">
+                                <list editable="bottom" decoration-danger="availability_status == 'insufficient'">
                                     <field name="product_id" options="{'no_create': True}"/>
                                     <field name="source_location_id" options="{'no_create': True}"/>
+                                    <field name="available_qty" column_invisible="parent.state in ('reconciled', 'cancelled')"/>
                                     <field name="quantity"/>
                                     <field name="uom_id"/>
+                                    <field name="availability_status" widget="badge"
+                                           decoration-success="availability_status == 'available'"
+                                           decoration-danger="availability_status == 'insufficient'"
+                                           column_invisible="parent.state in ('reconciled', 'cancelled')"/>
                                     <field name="is_medication"/>
                                     <field name="company_id" column_invisible="True"/>
                                 </list>
