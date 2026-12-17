@@ -43,9 +43,14 @@ def add_matched_margin(report, ctes, margins, key, columns):
     told apart and share their margin equally. Both sets are stacked and read in one pass: joining them would be left
     to the estimates of the database, which are far off for such queries."""
     names = list(tools.sql.table_columns(report.env.cr, report._table))
+    non_id = [name for name in names if name != 'id']
+    select_cols = [
+        f"row_number() OVER (ORDER BY {', '.join(non_id)}) AS id" if name == 'id' else name
+        for name in names
+    ]
     replace_view(report, f"""
         WITH {ctes}
-        SELECT {', '.join(names)}, {columns}
+        SELECT {', '.join(select_cols)}, {columns}
           FROM (
             SELECT x.*, COALESCE(SUM(x.move_margin) OVER w / NULLIF(COUNT(x.id) OVER w, 0), 0) AS margin
               FROM (

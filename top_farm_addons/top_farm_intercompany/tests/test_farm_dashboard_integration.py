@@ -299,3 +299,17 @@ class TestFarmDashboardIntegration(IntercompanyCommon):
         self.assertFalse(self.env['ir.ui.view'].search([('model', '=', 'ic.mgmt.cost.ledger')]))
         menus = self.env['ir.ui.menu'].search([('parent_id', '=', self.env.ref('top_farm_intercompany.menu_ic_reports').id)])
         self.assertCountEqual(menus.mapped('name'), ["Divisional Management P&L", "Transfer Analysis"])
+
+    def test_row_ids_stable_across_filtered_search_and_read(self):
+        """Filtered search() + read() must return the exact flock queried even with multiple flocks."""
+        self._send(1000, 120)
+        self._buy(self.booster, 1000, 60, self.wh_farm)
+        flock_a = self._place_layers()
+        flock_b = self._place(self.broiler, 100, self.shed)
+        self._give(flock_a, self.brooding, (self.feed, 100), (self.booster, 50))
+        self._give(flock_b, self.shed, (self.feed, 200))
+        for model in (PROFIT, INVESTMENT):
+            for flock in (flock_a, flock_b):
+                rows = self._rows(model, flock)
+                self.assertTrue(rows)
+                self.assertEqual(rows.flock_lot_id, flock)
