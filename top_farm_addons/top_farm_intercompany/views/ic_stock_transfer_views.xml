@@ -1,0 +1,289 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_ic_stock_transfer_form" model="ir.ui.view">
+        <field name="name">ic.stock.transfer.form</field>
+        <field name="model">ic.stock.transfer</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_submit" type="object" string="Submit for Approval" class="oe_highlight"
+                            invisible="state != 'draft'" groups="top_farm_intercompany.group_ic_user"/>
+                    <button name="action_approve" type="object" string="Approve Price" class="oe_highlight"
+                            invisible="state != 'to_approve'" groups="top_farm_intercompany.group_ic_approver"/>
+                    <button name="action_view_dispatches" type="object" string="Dispatch" class="oe_highlight"
+                            invisible="state != 'approved'" groups="top_farm_intercompany.group_ic_user"/>
+                    <button name="action_view_receipts" type="object" string="Receive" class="oe_highlight"
+                            invisible="not has_in_transit" groups="top_farm_intercompany.group_ic_user"/>
+                    <button name="action_return_received" type="object" string="Return"
+                            invisible="not has_returnable" groups="top_farm_intercompany.group_ic_user"/>
+                    <button name="action_return_transit" type="object" string="Return Unreceived to Source"
+                            invisible="not has_in_transit" groups="top_farm_intercompany.group_ic_user"/>
+                    <button name="action_write_off" type="object" string="Write Off Shortage"
+                            invisible="not has_in_transit" groups="top_farm_intercompany.group_ic_approver"/>
+                    <button name="action_back_to_draft" type="object" string="Back to Draft"
+                            invisible="state != 'to_approve' or is_return" groups="top_farm_intercompany.group_ic_user"/>
+                    <button name="action_cancel" type="object" string="Cancel"
+                            invisible="state not in ('draft', 'to_approve', 'approved')"
+                            groups="top_farm_intercompany.group_ic_user"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,to_approve,approved,in_transit,done"/>
+                </header>
+                <sheet>
+                    <div name="button_box" class="oe_button_box">
+                        <button name="action_view_dispatches" type="object" class="oe_stat_button" icon="local_shipping"
+                                invisible="not dispatch_count">
+                            <field name="dispatch_count" widget="statinfo" string="Dispatches"/>
+                        </button>
+                        <button name="action_view_receipts" type="object" class="oe_stat_button" icon="south"
+                                invisible="not receipt_count">
+                            <field name="receipt_count" widget="statinfo" string="Receipts"/>
+                        </button>
+                        <button name="action_view_entries" type="object" class="oe_stat_button" icon="book"
+                                invisible="not entry_count" groups="account.group_account_readonly,account.group_account_invoice">
+                            <field name="entry_count" widget="statinfo" string="Journal Entries"/>
+                        </button>
+                        <button name="action_view_returns" type="object" class="oe_stat_button" icon="undo"
+                                invisible="not return_count">
+                            <field name="return_count" widget="statinfo" string="Returns"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Return" bg_color="text-bg-warning" invisible="not is_return"/>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="route_id" readonly="state != 'draft'" options="{'no_create': True}"/>
+                            <field name="date" readonly="state != 'draft'"/>
+                            <field name="origin_transfer_id" invisible="not is_return"/>
+                            <field name="return_reason" invisible="not is_return"/>
+                        </group>
+                        <group>
+                            <field name="transfer_type" invisible="not route_id"/>
+                            <field name="requested_by_id" invisible="not requested_by_id"/>
+                            <field name="approved_by_id" invisible="not approved_by_id"/>
+                            <field name="approved_date" invisible="not approved_date"/>
+                        </group>
+                    </group>
+                    <group invisible="not route_id">
+                        <group string="From">
+                            <field name="source_company_id" options="{'no_open': True}"/>
+                            <field name="source_warehouse_id" options="{'no_open': True}"/>
+                            <field name="source_location_id" readonly="state != 'draft'"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="source_unit_id" options="{'no_open': True}"/>
+                        </group>
+                        <group string="To">
+                            <field name="dest_company_id" options="{'no_open': True}"/>
+                            <field name="dest_warehouse_id" options="{'no_open': True}"/>
+                            <field name="dest_location_id" readonly="state != 'draft'"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="dest_unit_id" options="{'no_open': True}"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Products" name="products">
+                            <field name="line_ids" readonly="state not in ('draft', 'to_approve') or is_return">
+                                <list editable="bottom">
+                                    <field name="currency_id" column_invisible="True"/>
+                                    <field name="product_id" readonly="parent.state != 'draft'" options="{'no_create': True}"/>
+                                    <field name="lot_id" readonly="parent.state != 'draft'" optional="hide"
+                                           options="{'no_create': True}" groups="stock.group_production_lot"/>
+                                    <field name="qty_requested" readonly="parent.state != 'draft'"/>
+                                    <field name="uom_id" readonly="parent.state != 'draft'" options="{'no_create': True}"
+                                           groups="uom.group_uom"/>
+                                    <field name="qty_available" optional="show"
+                                           column_invisible="parent.state not in ('draft', 'to_approve', 'approved')"
+                                           decoration-danger="qty_available &lt; qty_requested"/>
+                                    <field name="qty_dispatched"
+                                           column_invisible="parent.state in ('draft', 'to_approve', 'approved')"/>
+                                    <field name="qty_in_transit" decoration-warning="qty_in_transit &gt; 0"
+                                           column_invisible="parent.state in ('draft', 'to_approve', 'approved')"/>
+                                    <field name="qty_received"
+                                           column_invisible="parent.state in ('draft', 'to_approve', 'approved')"/>
+                                    <field name="qty_transit_returned" optional="hide"
+                                           column_invisible="parent.state in ('draft', 'to_approve', 'approved')"/>
+                                    <field name="qty_written_off" optional="hide"
+                                           column_invisible="parent.state in ('draft', 'to_approve', 'approved')"/>
+                                    <field name="qty_returned" optional="hide"
+                                           column_invisible="parent.state in ('draft', 'to_approve', 'approved')"/>
+                                    <field name="actual_unit_cost"/>
+                                    <field name="mgmt_unit_price"/>
+                                    <field name="actual_total_value" optional="hide"/>
+                                    <field name="mgmt_total_value" optional="hide"/>
+                                    <field name="internal_margin" optional="show"/>
+                                </list>
+                            </field>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="has_in_transit" invisible="1"/>
+                            <field name="has_returnable" invisible="1"/>
+                            <field name="is_return" invisible="1"/>
+                            <group class="oe_subtotal_footer">
+                                <field name="total_actual_value"/>
+                                <field name="total_mgmt_value"/>
+                                <field name="total_internal_margin" class="oe_subtotal_footer_separator"/>
+                            </group>
+                        </page>
+                        <page string="Notes" name="notes">
+                            <field name="note" nolabel="1" placeholder="Vehicle, driver, remarks..."/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_ic_stock_transfer_list" model="ir.ui.view">
+        <field name="name">ic.stock.transfer.list</field>
+        <field name="model">ic.stock.transfer</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'cancelled'">
+                <field name="currency_id" column_invisible="True"/>
+                <field name="name" decoration-bf="1"/>
+                <field name="date"/>
+                <field name="source_unit_id"/>
+                <field name="dest_unit_id"/>
+                <field name="source_company_id" optional="hide"/>
+                <field name="dest_company_id" optional="hide"/>
+                <field name="requested_by_id" optional="hide" widget="many2one_avatar_user"/>
+                <field name="approved_by_id" optional="show" widget="many2one_avatar_user"/>
+                <field name="total_actual_value" sum="Total" optional="show"/>
+                <field name="total_mgmt_value" sum="Total" optional="show"/>
+                <field name="total_internal_margin" sum="Total" optional="show"/>
+                <field name="is_return" optional="hide"/>
+                <field name="state" widget="badge" decoration-info="state in ('to_approve', 'approved')"
+                       decoration-warning="state in ('in_transit', 'partial')" decoration-success="state == 'done'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ic_stock_transfer_search" model="ir.ui.view">
+        <field name="name">ic.stock.transfer.search</field>
+        <field name="model">ic.stock.transfer</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="line_ids" string="Product" filter_domain="[('line_ids.product_id', 'ilike', self)]"/>
+                <field name="route_id"/>
+                <filter name="to_approve" string="To Approve" domain="[('state', '=', 'to_approve')]"/>
+                <filter name="to_dispatch" string="To Dispatch" domain="[('state', '=', 'approved')]"/>
+                <filter name="in_transit" string="In Transit" domain="[('state', 'in', ('in_transit', 'partial'))]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <separator/>
+                <filter name="returns" string="Returns" domain="[('is_return', '=', True)]"/>
+                <separator/>
+                <filter name="filter_date" date="date"/>
+                <group>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_source" string="From Business Unit" context="{'group_by': 'source_unit_id'}"/>
+                    <filter name="group_dest" string="To Business Unit" context="{'group_by': 'dest_unit_id'}"/>
+                    <filter name="group_date" string="Date" context="{'group_by': 'date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ic_stock_transfer" model="ir.actions.act_window">
+        <field name="name">Transfers</field>
+        <field name="res_model">ic.stock.transfer</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Transfer stock to another company, branch or business unit</p>
+            <p>Goods move at their actual cost. The transfer price is only used in the management reports.</p>
+        </field>
+    </record>
+    <record id="action_ic_stock_transfer_to_approve" model="ir.actions.act_window">
+        <field name="name">To Approve</field>
+        <field name="res_model">ic.stock.transfer</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state', '=', 'to_approve')]</field>
+        <field name="context">{'create': False}</field>
+    </record>
+
+    <!-- Lines: transfer analysis and goods in transit -->
+    <record id="view_ic_stock_transfer_line_list" model="ir.ui.view">
+        <field name="name">ic.stock.transfer.line.list</field>
+        <field name="model">ic.stock.transfer.line</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="currency_id" column_invisible="True"/>
+                <field name="date"/>
+                <field name="transfer_id"/>
+                <field name="source_unit_id"/>
+                <field name="dest_unit_id"/>
+                <field name="product_id"/>
+                <field name="uom_id" groups="uom.group_uom"/>
+                <field name="qty_dispatched" sum="Total"/>
+                <field name="qty_received" sum="Total"/>
+                <field name="qty_in_transit" sum="Total" decoration-warning="qty_in_transit &gt; 0"/>
+                <field name="actual_unit_cost" optional="show"/>
+                <field name="mgmt_unit_price" optional="show"/>
+                <field name="actual_total_value" sum="Total"/>
+                <field name="mgmt_total_value" sum="Total"/>
+                <field name="internal_margin" sum="Total"/>
+                <field name="state" widget="badge" optional="show"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_ic_stock_transfer_line_pivot" model="ir.ui.view">
+        <field name="name">ic.stock.transfer.line.pivot</field>
+        <field name="model">ic.stock.transfer.line</field>
+        <field name="arch" type="xml">
+            <pivot>
+                <field name="source_unit_id" type="row"/>
+                <field name="dest_unit_id" type="row"/>
+                <field name="date" type="col" interval="month"/>
+                <field name="actual_total_value" type="measure"/>
+                <field name="mgmt_total_value" type="measure"/>
+                <field name="internal_margin" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+    <record id="view_ic_stock_transfer_line_graph" model="ir.ui.view">
+        <field name="name">ic.stock.transfer.line.graph</field>
+        <field name="model">ic.stock.transfer.line</field>
+        <field name="arch" type="xml">
+            <graph type="bar">
+                <field name="date" interval="month"/>
+                <field name="source_unit_id"/>
+                <field name="internal_margin" type="measure"/>
+            </graph>
+        </field>
+    </record>
+    <record id="view_ic_stock_transfer_line_search" model="ir.ui.view">
+        <field name="name">ic.stock.transfer.line.search</field>
+        <field name="model">ic.stock.transfer.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="transfer_id"/>
+                <filter name="dispatched" string="Dispatched" domain="[('qty_dispatched', '&gt;', 0)]"/>
+                <filter name="in_transit" string="In Transit" domain="[('qty_in_transit', '&gt;', 0)]"/>
+                <separator/>
+                <filter name="filter_date" date="date"/>
+                <group>
+                    <filter name="group_product" string="Product" context="{'group_by': 'product_id'}"/>
+                    <filter name="group_category" string="Product Category" context="{'group_by': 'product_categ_id'}"/>
+                    <filter name="group_source" string="From Business Unit" context="{'group_by': 'source_unit_id'}"/>
+                    <filter name="group_dest" string="To Business Unit" context="{'group_by': 'dest_unit_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_ic_transfer_analysis" model="ir.actions.act_window">
+        <field name="name">Transfer Analysis</field>
+        <field name="res_model">ic.stock.transfer.line</field>
+        <field name="view_mode">pivot,graph,list</field>
+        <field name="context">{'search_default_dispatched': 1}</field>
+    </record>
+    <record id="action_ic_goods_in_transit" model="ir.actions.act_window">
+        <field name="name">Goods in Transit</field>
+        <field name="res_model">ic.stock.transfer.line</field>
+        <field name="view_mode">list,pivot</field>
+        <field name="domain">[('qty_in_transit', '&gt;', 0)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing is in transit</p>
+            <p>The Inter-Company Stock Transit account is at zero when both companies are selected.</p>
+        </field>
+    </record>
+</odoo>

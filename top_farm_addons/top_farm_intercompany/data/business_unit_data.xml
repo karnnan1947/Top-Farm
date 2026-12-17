@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="analytic_plan_business_unit" model="account.analytic.plan">
+            <field name="name">Business Unit</field>
+            <field name="ic_is_business_unit" eval="True"/>
+        </record>
+        <!-- Shared by all companies: a unit is an internal profit centre, not a legal entity -->
+        <record id="business_unit_trading" model="account.analytic.account">
+            <field name="name">Trading</field>
+            <field name="plan_id" ref="analytic_plan_business_unit"/>
+            <field name="company_id" eval="False"/>
+        </record>
+        <record id="business_unit_feed" model="account.analytic.account">
+            <field name="name">Feed Manufacturing</field>
+            <field name="plan_id" ref="analytic_plan_business_unit"/>
+            <field name="company_id" eval="False"/>
+        </record>
+        <record id="business_unit_layer" model="account.analytic.account">
+            <field name="name">Layer Farming</field>
+            <field name="plan_id" ref="analytic_plan_business_unit"/>
+            <field name="company_id" eval="False"/>
+        </record>
+        <record id="business_unit_broiler" model="account.analytic.account">
+            <field name="name">Broiler Farming</field>
+            <field name="plan_id" ref="analytic_plan_business_unit"/>
+            <field name="company_id" eval="False"/>
+        </record>
+    </data>
+</odoo>

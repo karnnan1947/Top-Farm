@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_ic_transfer_route_form" model="ir.ui.view">
+        <field name="name">ic.transfer.route.form</field>
+        <field name="model">ic.transfer.route</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <field name="active" invisible="1"/>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group string="From">
+                            <field name="source_company_id" options="{'no_create': True}"/>
+                            <field name="source_warehouse_id" options="{'no_create': True}"/>
+                            <field name="source_location_id" options="{'no_create': True}"/>
+                            <field name="source_unit_id"/>
+                        </group>
+                        <group string="To">
+                            <field name="dest_company_id" options="{'no_create': True}"/>
+                            <field name="dest_warehouse_id" options="{'no_create': True}"/>
+                            <field name="dest_location_id" options="{'no_create': True}"/>
+                            <field name="dest_unit_id"/>
+                        </group>
+                        <group>
+                            <field name="transfer_type"/>
+                            <field name="auto_receive" invisible="transfer_type == 'intra_company'"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Default Transfer Prices" name="prices">
+                            <p class="text-muted">The most specific rule applies: product, then category, then all products.
+                                Without a rule, the transfer price is the actual cost.</p>
+                            <field name="price_rule_ids">
+                                <list editable="bottom">
+                                    <field name="currency_id" column_invisible="True"/>
+                                    <field name="applied_on"/>
+                                    <field name="categ_id" required="applied_on == 'category'"
+                                           invisible="applied_on != 'category'" options="{'no_create': True}"/>
+                                    <field name="product_id" required="applied_on == 'product'"
+                                           invisible="applied_on != 'product'" options="{'no_create': True}"/>
+                                    <field name="method"/>
+                                    <field name="markup_percent" widget="percentage" invisible="method != 'markup'"/>
+                                    <field name="fixed_price" invisible="method != 'fixed'"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_ic_transfer_route_list" model="ir.ui.view">
+        <field name="name">ic.transfer.route.list</field>
+        <field name="model">ic.transfer.route</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="source_company_id"/>
+                <field name="source_unit_id"/>
+                <field name="dest_company_id"/>
+                <field name="dest_unit_id"/>
+                <field name="auto_receive" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_ic_transfer_route" model="ir.actions.act_window">
+        <field name="name">Routes &amp; Transfer Prices</field>
+        <field name="res_model">ic.transfer.route</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Create the first supply route</p>
+            <p>A route is an authorized supply line between two business units, for example Feed Manufacturing to Broiler
+                Farming. Give each warehouse its business unit first.</p>
+        </field>
+    </record>
+    <record id="action_ic_business_unit" model="ir.actions.act_window">
+        <field name="name">Business Units</field>
+        <field name="res_model">account.analytic.account</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('root_plan_id.ic_is_business_unit', '=', True)]</field>
+        <field name="context" eval="{'default_plan_id': ref('analytic_plan_business_unit')}"/>
+    </record>
+</odoo>

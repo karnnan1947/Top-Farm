@@ -1,0 +1,19 @@
+id,name,model_id,group_id/id,operation,domain
+access_ic_stock_transfer_user,ic.stock.transfer user,ic.stock.transfer,group_ic_user,crud,
+access_ic_stock_transfer_management,ic.stock.transfer management,ic.stock.transfer,group_ic_management,r,
+rule_ic_stock_transfer_company,ic.stock.transfer multi-company,ic.stock.transfer,,crud,"['|', ('source_company_id', 'in', company_ids), ('dest_company_id', 'in', company_ids)]"
+access_ic_stock_transfer_line_user,ic.stock.transfer.line user,ic.stock.transfer.line,group_ic_user,crud,
+access_ic_stock_transfer_line_management,ic.stock.transfer.line management,ic.stock.transfer.line,group_ic_management,r,
+rule_ic_stock_transfer_line_company,ic.stock.transfer.line multi-company,ic.stock.transfer.line,,crud,"['|', ('source_company_id', 'in', company_ids), ('dest_company_id', 'in', company_ids)]"
+access_ic_transfer_route_user,ic.transfer.route user,ic.transfer.route,group_ic_user,r,
+access_ic_transfer_route_approver,ic.transfer.route approver,ic.transfer.route,group_ic_approver,crud,
+rule_ic_transfer_route_company,ic.transfer.route multi-company,ic.transfer.route,,crud,"['|', ('source_company_id', 'in', company_ids), ('dest_company_id', 'in', company_ids)]"
+access_ic_transfer_price_rule_user,ic.transfer.price.rule user,ic.transfer.price.rule,group_ic_user,r,
+access_ic_transfer_price_rule_approver,ic.transfer.price.rule approver,ic.transfer.price.rule,group_ic_approver,crud,
+rule_ic_transfer_price_rule_company,ic.transfer.price.rule multi-company,ic.transfer.price.rule,,crud,"['|', ('route_id.source_company_id', 'in', company_ids), ('route_id.dest_company_id', 'in', company_ids)]"
+access_ic_mgmt_cost_ledger_management,ic.mgmt.cost.ledger management,ic.mgmt.cost.ledger,group_ic_management,r,
+rule_ic_mgmt_cost_ledger_company,ic.mgmt.cost.ledger multi-company,ic.mgmt.cost.ledger,,crud,"[('company_id', 'in', company_ids)]"
+access_ic_mgmt_pnl_report_management,ic.mgmt.pnl.report management,ic.mgmt.pnl.report,group_ic_management,r,
+rule_ic_mgmt_pnl_report_company,ic.mgmt.pnl.report multi-company,ic.mgmt.pnl.report,,crud,"[('company_id', 'in', company_ids)]"
+access_ic_return_wizard_user,ic.return.wizard user,ic.return.wizard,group_ic_user,crud,
+access_ic_return_wizard_line_user,ic.return.wizard.line user,ic.return.wizard.line,group_ic_user,crud,

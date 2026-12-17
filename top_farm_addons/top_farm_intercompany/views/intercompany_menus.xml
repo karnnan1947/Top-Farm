@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_ic_root" name="Inter-Company Transfers" sequence="32"
+              web_icon="top_farm_intercompany,static/description/icon.png"
+              groups="group_ic_user,group_ic_management"/>
+
+    <menuitem id="menu_ic_transfers" name="Transfers" parent="menu_ic_root" sequence="10"/>
+    <menuitem id="menu_ic_transfers_all" name="All Transfers" parent="menu_ic_transfers"
+              action="action_ic_stock_transfer" sequence="10"/>
+    <menuitem id="menu_ic_transfers_to_approve" name="To Approve" parent="menu_ic_transfers"
+              action="action_ic_stock_transfer_to_approve" sequence="20" groups="group_ic_approver"/>
+    <menuitem id="menu_ic_transit" name="Goods in Transit" parent="menu_ic_transfers"
+              action="action_ic_goods_in_transit" sequence="30"/>
+
+    <menuitem id="menu_ic_reports" name="Management Reports" parent="menu_ic_root" sequence="20"
+              groups="group_ic_management"/>
+    <menuitem id="menu_ic_pnl" name="Divisional Management P&amp;L" parent="menu_ic_reports"
+              action="action_ic_mgmt_pnl_report" sequence="10"/>
+    <menuitem id="menu_ic_analysis" name="Transfer Analysis" parent="menu_ic_reports"
+              action="action_ic_transfer_analysis" sequence="20"/>
+
+    <menuitem id="menu_ic_config" name="Configuration" parent="menu_ic_root" sequence="90" groups="group_ic_approver"/>
+    <menuitem id="menu_ic_routes" name="Routes &amp; Transfer Prices" parent="menu_ic_config"
+              action="action_ic_transfer_route" sequence="10"/>
+    <menuitem id="menu_ic_units" name="Business Units" parent="menu_ic_config"
+              action="action_ic_business_unit" sequence="20"/>
+    <menuitem id="menu_ic_settings" name="Settings" parent="menu_ic_config"
+              action="action_ic_settings" sequence="30" groups="base.group_system"/>
+</odoo>

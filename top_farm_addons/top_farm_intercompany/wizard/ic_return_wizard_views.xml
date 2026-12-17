@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_ic_return_wizard_form" model="ir.ui.view">
+        <field name="name">ic.return.wizard.form</field>
+        <field name="model">ic.return.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="transfer_id" invisible="1"/>
+                <field name="mode" invisible="1"/>
+                <p invisible="mode != 'received'">The goods go back at their original cost and original transfer price.
+                    A return transfer is created for approval.</p>
+                <p invisible="mode != 'transit'">A receipt is created in the sending warehouse for the goods that were
+                    dispatched but not received.</p>
+                <p invisible="mode != 'write_off'">The actual cost of the lost goods is posted as an expense right away.
+                    This cannot be undone.</p>
+                <group>
+                    <field name="reason" required="1" placeholder="e.g. 20 torn bags refused at the farm gate"/>
+                    <field name="loss_side" invisible="mode != 'write_off'" widget="radio"/>
+                </group>
+                <field name="line_ids">
+                    <list editable="bottom" create="0" delete="0">
+                        <field name="transfer_line_id" column_invisible="True"/>
+                        <field name="product_id"/>
+                        <field name="qty_available"/>
+                        <field name="quantity"/>
+                        <field name="uom_id" groups="uom.group_uom"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_confirm" type="object" string="Confirm" class="btn-primary"/>
+                    <button special="cancel" string="Discard"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

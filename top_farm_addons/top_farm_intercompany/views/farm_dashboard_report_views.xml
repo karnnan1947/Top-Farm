@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Transfer Price columns in the reports of Farm Analytics & KPIs, next to the actual cost they complete -->
+
+    <!-- Feed Consumption Analysis -->
+    <record id="view_farm_feed_report_pivot" model="ir.ui.view">
+        <field name="name">farm.feed.report.pivot.intercompany</field>
+        <field name="model">farm.feed.report</field>
+        <field name="inherit_id" ref="top_farm_dashboard.view_farm_feed_report_pivot"/>
+        <field name="arch" type="xml">
+            <field name="cost" position="after">
+                <field name="ic_transfer_cost" type="measure"/>
+                <field name="ic_transfer_margin" type="measure"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_farm_feed_report_list" model="ir.ui.view">
+        <field name="name">farm.feed.report.list.intercompany</field>
+        <field name="model">farm.feed.report</field>
+        <field name="inherit_id" ref="top_farm_dashboard.view_farm_feed_report_list"/>
+        <field name="arch" type="xml">
+            <field name="cost" position="after">
+                <field name="ic_transfer_cost" sum="Transfer Price Cost"/>
+                <field name="ic_transfer_margin" sum="Transfer Margin" optional="show"/>
+                <field name="ic_transfer_cost_per_unit" optional="hide"/>
+            </field>
+        </field>
+    </record>
+
+    <!-- Flock Lifetime Profitability -->
+    <record id="view_farm_profitability_pivot" model="ir.ui.view">
+        <field name="name">farm.profitability.report.pivot.intercompany</field>
+        <field name="model">farm.profitability.report</field>
+        <field name="inherit_id" ref="top_farm_dashboard.view_farm_profitability_pivot"/>
+        <field name="arch" type="xml">
+            <field name="feed_cost" position="after">
+                <field name="ic_feed_cost" type="measure"/>
+            </field>
+            <field name="medication_cost" position="after">
+                <field name="ic_medication_cost" type="measure"/>
+            </field>
+            <field name="total_cost" position="after">
+                <field name="ic_transfer_margin" type="measure"/>
+            </field>
+            <field name="operating_margin_pct" position="after">
+                <field name="ic_gross_profit" type="measure"/>
+                <field name="ic_operating_margin_pct" type="measure"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_farm_profitability_list" model="ir.ui.view">
+        <field name="name">farm.profitability.report.list.intercompany</field>
+        <field name="model">farm.profitability.report</field>
+        <field name="inherit_id" ref="top_farm_dashboard.view_farm_profitability_list"/>
+        <field name="arch" type="xml">
+            <field name="feed_cost" position="after">
+                <field name="ic_feed_cost" sum="Feed (Transfer Price)"/>
+            </field>
+            <field name="medication_cost" position="after">
+                <field name="ic_medication_cost" sum="Medication (Transfer Price)" optional="hide"/>
+            </field>
+            <field name="other_cost" position="after">
+                <field name="ic_transfer_margin" sum="Transfer Margin" optional="show"/>
+            </field>
+            <field name="gross_profit" position="after">
+                <field name="ic_gross_profit" sum="Management Profit"/>
+                <field name="ic_operating_margin_pct" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <!-- Pre-Laying Flock Investment (Layers) -->
+    <record id="view_farm_flock_investment_pivot" model="ir.ui.view">
+        <field name="name">farm.flock.investment.report.pivot.intercompany</field>
+        <field name="model">farm.flock.investment.report</field>
+        <field name="inherit_id" ref="top_farm_dashboard.view_farm_flock_investment_pivot"/>
+        <field name="arch" type="xml">
+            <field name="cost" position="after">
+                <field name="ic_transfer_cost" type="measure"/>
+            </field>
+            <field name="cost_per_bird" position="after">
+                <field name="ic_cost_per_placed_bird" type="measure"/>
+                <field name="ic_cost_per_bird" type="measure"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_farm_flock_investment_list" model="ir.ui.view">
+        <field name="name">farm.flock.investment.report.list.intercompany</field>
+        <field name="model">farm.flock.investment.report</field>
+        <field name="inherit_id" ref="top_farm_dashboard.view_farm_flock_investment_list"/>
+        <field name="arch" type="xml">
+            <field name="cost" position="after">
+                <field name="ic_transfer_cost" sum="Expenditure (Transfer Price)"/>
+                <field name="ic_transfer_margin" sum="Transfer Margin" optional="hide"/>
+            </field>
+            <field name="cost_per_bird" position="after">
+                <field name="ic_cost_per_placed_bird" optional="show"/>
+                <field name="ic_cost_per_bird" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <!-- Broiler Lifecycle Investment -->
+    <record id="view_farm_broiler_investment_pivot" model="ir.ui.view">
+        <field name="name">farm.flock.investment.report.broiler.pivot.intercompany</field>
+        <field name="model">farm.flock.investment.report</field>
+        <field name="inherit_id" ref="top_farm_dashboard.view_farm_broiler_investment_pivot"/>
+        <field name="arch" type="xml">
+            <field name="cost" position="after">
+                <field name="ic_transfer_cost" type="measure"/>
+            </field>
+            <field name="cost_per_kg" position="after">
+                <field name="ic_cost_per_placed_bird" type="measure"/>
+                <field name="ic_cost_per_kg" type="measure"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_farm_broiler_investment_list" model="ir.ui.view">
+        <field name="name">farm.flock.investment.report.broiler.list.intercompany</field>
+        <field name="model">farm.flock.investment.report</field>
+        <field name="inherit_id" ref="top_farm_dashboard.view_farm_broiler_investment_list"/>
+        <field name="arch" type="xml">
+            <field name="cost" position="after">
+                <field name="ic_transfer_cost" sum="Expenditure (Transfer Price)"/>
+                <field name="ic_transfer_margin" sum="Transfer Margin" optional="hide"/>
+            </field>
+            <field name="cost_per_kg" position="after">
+                <field name="ic_cost_per_placed_bird" optional="show"/>
+                <field name="ic_cost_per_kg" optional="show"/>
+            </field>
+        </field>
+    </record>
+</odoo>
