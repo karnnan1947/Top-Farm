@@ -24,6 +24,23 @@ class StockLocation(models.Model):
                     "The Egg Collection Location of %(cage)s must be an internal storage location, not a farm "
                     "house (%(store)s).", cage=location.display_name, store=store.display_name))
 
+    def _farm_get_pending_house_blockers(self, flock):
+        """The house also waits for the staged laying feed and the draft egg collections of the previous flock."""
+        blockers = super()._farm_get_pending_house_blockers(flock)
+        if not self:
+            return blockers
+        for log in self.env['farm.feed.log'].sudo().search([
+                ('location_id', 'in', self.ids), ('state', '=', 'confirmed'), ('flock_lot_id', '!=', flock.id)]):
+            blockers[log.location_id.id].append(_(
+                "Staged laying feed %(log)s of %(flock)s is not reconciled: cancel it, or let the nightly job "
+                "expense it.", log=log.name, flock=log.flock_lot_id.name))
+        for collection in self.env['farm.egg.collection'].sudo().search([
+                ('cage_location_id', 'in', self.ids), ('state', '=', 'draft'), ('flock_lot_id', '!=', flock.id)]):
+            blockers[collection.cage_location_id.id].append(_(
+                "Egg collection %(collection)s of %(flock)s is still a draft: produce or cancel it.",
+                collection=collection.name, flock=collection.flock_lot_id.name))
+        return blockers
+
     def action_open_cull_wizard(self):
         """Manager button on a cage: cull all or part of its hens into Layer Live Weight (kg)."""
         self.ensure_one()

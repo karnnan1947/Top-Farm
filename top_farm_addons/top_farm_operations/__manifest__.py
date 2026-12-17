@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Top Farm Operations - Feed, Eggs & Proportional MO Engine',
-    'version': '20.0.2.3.0',
+    'version': '20.0.2.4.0',
     'category': 'Poultry Farm Operations',
     'summary': 'Brooding and cage feeding, graded egg collections, laying transition and proportional MO splitting',
     'description': """
@@ -25,6 +25,8 @@ Top Farm Daily Operations
 - Layer culling: the same wizard, from a layer flock or one of its cages, converts all or part of the hens
   (units) into a separate Layer Live Weight product (kg) under a CULL-[flock]-[date] lot, at the hens' stock
   value. The hens left keep laying; the flock is Spent once no hen remains.
+- A Spent flock or a Closed batch takes no new feed log or egg collection. Staged laying feed and draft egg
+  collections of the previous flock keep a cage from its next flock until they are settled.
     """,
     'author': 'Top Farm ERP Team',
     'depends': [

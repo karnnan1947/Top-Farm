@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Top Farm Core - Flock Lots, Farm Infrastructure & Analytics',
-    'version': '20.0.2.3.0',
+    'version': '20.0.2.4.0',
     'category': 'Poultry Farm Operations',
     'summary': 'Permanent farm infrastructure, flock batches as lots, brooding-to-cage allocation and flock analytics',
     'description': """
@@ -26,6 +26,11 @@ Top Farm Core Infrastructure (Odoo 20)
   and dead birds go to a Broiler Cost Pool location, so the batch cost stays capitalized (current biological
   asset) and the survivors absorb the mortality. The batch form shows the pre-sale estimate: average weight,
   biomass, batch value in the shed, cost per bird and per kg, and market value at the negotiated rate.
+- One batch per house: a brooding nursery, broiler shed or cage takes a new batch only once it holds no live bird
+  and nothing of the previous batch is pending (open transfer, log, broiler batch not closed). Checked on every
+  stock move that brings birds in; the Farm Infrastructure list shows each house as Available, Occupied or Cleanup
+  Required, and why. One flock can still be split over several cages.
+- Stage corrections (Back to Brooding, Back to Rearing) are left to the Administrators.
     """,
     'author': 'Top Farm ERP Team',
     'depends': [

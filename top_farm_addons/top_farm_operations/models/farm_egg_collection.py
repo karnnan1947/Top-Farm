@@ -263,6 +263,7 @@ class FarmEggCollection(models.Model):
         if self.total_egg_qty <= 0:
             raise UserError(_("Cannot generate manufacturing orders for 0 eggs."))
         flock, cage = self.flock_lot_id, self.cage_location_id
+        flock._farm_check_accepts_logs()
         if not self.destination_location_id:
             raise UserError(_(
                 "Please configure the Egg Collection Location on Cage %(cage)s (Top Farm > Farm Configuration > "

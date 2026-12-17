@@ -55,7 +55,7 @@ class FarmMortalityLog(models.Model):
     lot_id = fields.Many2one(
         'stock.lot', string='Flock Lot', tracking=True,
         domain="[('product_id', '=', bird_product_id), ('is_flock_batch', '=', True), "
-               "('quant_ids.location_id', '=?', location_id)]",
+               "('flock_stage', '!=', 'closed'), ('quant_ids.location_id', '=?', location_id)]",
         help="Flock of the dead birds. The scrap is charged to its analytic account.")
     dead_bird_count = fields.Integer(string='Dead Bird Count', tracking=True)
     cause_of_death = fields.Selection([
@@ -316,6 +316,9 @@ class FarmMortalityLog(models.Model):
             raise UserError(_("Dead bird count must be greater than zero."))
         if not self.lot_id.is_flock_batch:
             raise UserError(_("Select the flock lot of the dead birds."))
+        # A spent layer flock still loses hens until its cages are empty; a closed broiler batch has no bird left.
+        if self.lot_id.flock_stage == 'closed':
+            raise UserError(_("Batch %s is Closed: no mortality can be recorded for it any more.", self.lot_id.name))
         today = fields.Date.context_today(self)
         if self.date > today:
             raise UserError(_("The incident date cannot be in the future."))

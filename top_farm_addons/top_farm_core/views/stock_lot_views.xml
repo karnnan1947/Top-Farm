@@ -24,19 +24,19 @@
                     <button name="action_back_to_brooding" string="Back to Brooding" type="object"
                             invisible="not can_rollback_to_brooding"
                             confirm="Move this flock batch back to Brooding?"
-                            groups="top_farm_core.group_farm_manager"/>
+                            groups="base.group_system"/>
                     <button name="action_start_laying_phase" string="Start Laying Phase" type="object"
                             class="oe_highlight" invisible="flock_stage != 'rearing'"
                             confirm="Start the Laying Phase? The pre-laying investment of the flock is locked and its daily feed becomes a component of the eggs."
                             groups="top_farm_core.group_farm_manager"/>
                     <button name="action_mark_spent" string="Mark as Spent" type="object"
                             invisible="flock_stage != 'laying'"
-                            confirm="Mark this flock as Spent / Depleted?"
+                            confirm="Mark this flock as Spent / Depleted? No feed log or egg collection can be confirmed for it any more. Its cages stay occupied until the remaining hens are culled, sold or scrapped."
                             groups="top_farm_core.group_farm_manager"/>
                     <button name="action_back_to_rearing" string="Back to Rearing" type="object"
                             invisible="not can_rollback_to_rearing"
                             confirm="Move this flock back to Rearing / Pre-Laying? New feed logs will be expensed at once instead of staged."
-                            groups="top_farm_core.group_farm_manager"/>
+                            groups="base.group_system"/>
                     <button name="action_close_broiler_batch" string="Close Batch" type="object"
                             invisible="flock_type != 'broiler' or flock_stage not in ('brooding', 'growing', 'harvesting') or live_bird_count"
                             confirm="Close this broiler batch? Any batch cost that no harvest released is expensed."

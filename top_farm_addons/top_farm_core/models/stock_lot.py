@@ -117,10 +117,10 @@ class StockLot(models.Model):
 
     can_rollback_to_brooding = fields.Boolean(
         string='Can Rollback to Brooding', compute='_compute_can_rollback',
-        help="Manager rollback to Brooding is permitted only if no downstream transactions have occurred.")
+        help="Administrator rollback to Brooding is permitted only if no downstream transactions have occurred.")
     can_rollback_to_rearing = fields.Boolean(
         string='Can Rollback to Rearing', compute='_compute_can_rollback',
-        help="Manager rollback to Rearing is permitted only if no egg collections or culling have occurred.")
+        help="Administrator rollback to Rearing is permitted only if no egg collections or culling have occurred.")
     has_birds_in_brooding = fields.Boolean(
         string='Has Birds in Brooding', compute='_compute_has_birds_in_brooding',
         help="True while live birds of this flock are still housed in a brooding nursery.")
@@ -385,12 +385,16 @@ class StockLot(models.Model):
     # -------------------------------------------------------------------------
     # STAGE ACTIONS
     # -------------------------------------------------------------------------
-    def _check_flock_stage_change(self, from_stages, flock_type=None):
-        """Manager-only change of the flock stage (never callable by an operator, whatever the context).
+    def _check_flock_stage_change(self, from_stages, flock_type=None, admin_only=False):
+        """Manager-only change of the flock stage (never callable by an operator, whatever the context). Going back
+        to an earlier stage is a correction left to the Administrators (`admin_only`).
         Brooding is shared by layer flocks and broiler batches: `flock_type` restricts the action to one."""
         self.ensure_one()
-        if not self.env.su and not self.env.user.has_group('top_farm_core.group_farm_manager'):
-            raise AccessError(_("Only Farm Managers can change the stage of a flock."))
+        if not self.env.su:
+            if admin_only and not self.env.user.has_group('base.group_system'):
+                raise AccessError(_("Only Administrators can move a flock back to a previous stage."))
+            if not admin_only and not self.env.user.has_group('top_farm_core.group_farm_manager'):
+                raise AccessError(_("Only Farm Managers can change the stage of a flock."))
         if not self.is_flock_batch:
             raise UserError(_("%s is not a flock lot.", self.display_name))
         if flock_type and self.flock_type != flock_type:
@@ -452,9 +456,9 @@ class StockLot(models.Model):
         self._post_stage_note(body + " " + _("The pre-laying flock investment is now locked."))
 
     def action_back_to_rearing(self):
-        """Manager button: correct a flock that was moved to Laying by mistake."""
+        """Administrator button: correct a flock that was moved to Laying by mistake."""
         self.ensure_one()
-        self._check_flock_stage_change(['laying'], flock_type='layer')
+        self._check_flock_stage_change(['laying'], flock_type='layer', admin_only=True)
         if not self.can_rollback_to_rearing:
             raise UserError(_("Cannot revert this flock to Rearing: Egg collections or cullings have already been "
                               "processed in the Laying phase."))
@@ -465,11 +469,11 @@ class StockLot(models.Model):
         return True
 
     def action_back_to_brooding(self):
-        """Manager button: revert an unharvested broiler batch from Growing, or an unallocated layer flock
+        """Administrator button: revert an unharvested broiler batch from Growing, or an unallocated layer flock
         from Rearing while its birds are still in brooding."""
         self.ensure_one()
         if self.flock_type == 'layer':
-            self._check_flock_stage_change(['rearing'], flock_type='layer')
+            self._check_flock_stage_change(['rearing'], flock_type='layer', admin_only=True)
             if not self.can_rollback_to_brooding:
                 raise UserError(_("Cannot revert this layer flock to Brooding: birds have already been allocated "
                                   "to cages or downstream transactions have occurred."))
@@ -477,7 +481,7 @@ class StockLot(models.Model):
             self._post_stage_note(_("Flock moved back to Brooding by %(user)s at %(age)s weeks.",
                                     user=self.env.user.name, age=f"{self.flock_age_weeks:.1f}"))
             return True
-        self._check_flock_stage_change(['growing'], flock_type='broiler')
+        self._check_flock_stage_change(['growing'], flock_type='broiler', admin_only=True)
         if not self.can_rollback_to_brooding:
             raise UserError(_("Cannot revert this broiler batch to Brooding: downstream transactions (such as harvests) "
                               "have already occurred."))

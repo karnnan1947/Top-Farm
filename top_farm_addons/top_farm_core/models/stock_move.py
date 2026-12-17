@@ -3,8 +3,10 @@ import re
 
 from odoo import Command, api, fields, models, _
 from odoo.exceptions import UserError
+from odoo.tools import SQL, format_date
 
 from .stock_location import BIRD_HOUSE_LEVELS, PLACEMENT_LEVELS
+from .stock_lot import FLOCK_END_STAGES
 
 
 class StockMove(models.Model):
@@ -178,6 +180,7 @@ class StockMove(models.Model):
     # -------------------------------------------------------------------------
     def _action_done(self, cancel_backorder=False):
         self._farm_check_flock_lot_entry()
+        self._farm_check_house_occupancy()
         moves = super()._action_done(cancel_backorder=cancel_backorder)
         moves._farm_stamp_arrival_date()
         moves._farm_place_flocks()
@@ -210,6 +213,105 @@ class StockMove(models.Model):
                     "(Flock Lot column of the transfer, e.g. %(example)s).",
                     product=move.product_id.display_name, location=line.location_dest_id.display_name,
                     example=move._farm_flock_lot_name(line.location_dest_id, line.lot_id)))
+
+    # -------------------------------------------------------------------------
+    # HOUSE OCCUPANCY: one batch per brooding nursery, broiler shed or cage
+    # -------------------------------------------------------------------------
+    def _farm_check_house_occupancy(self):
+        """Every move bringing birds into a house (dispatch, cage allocation, internal transfer, receipt, return,
+        inventory adjustment, mortality reversal) passes here: the house must be free for their batch, and all the
+        birds entering it together must be of one batch."""
+        incoming = {}
+        for move in self.filtered(lambda m: m.product_id.is_farm_bird and not m.farm_lot_conversion and m.picked
+                                  and m.state not in ('done', 'cancel')):
+            for line in move.move_line_ids.filtered(lambda ml: ml.picked and ml.quantity_product_uom > 0):
+                house = line.location_dest_id._farm_get_houses()
+                if not house or house == line.location_id._farm_get_houses():
+                    continue
+                move._farm_check_birds_can_enter(line, house)
+                flock, new_batch = move._farm_get_incoming_batch(line, house)
+                incoming.setdefault(house, {})[flock.id or new_batch] = (flock, new_batch)
+        if not incoming:
+            return
+        # Two transfers validated at the same time do not see each other's birds. Touching the houses makes the
+        # second one wait, then fail on a concurrent update, so that Odoo runs it again on the final stock (a
+        # SELECT FOR UPDATE would let it go on with the stock it read before).
+        self.env.cr.execute(SQL(
+            "UPDATE stock_location SET write_date = write_date WHERE id IN %s",
+            tuple(sorted(house.id for house in incoming))))
+        for house, batches in incoming.items():
+            if len(batches) > 1:
+                raise UserError(_(
+                    "This operation brings several batches into %(house)s: %(batches)s. A house holds one batch at a "
+                    "time: send each batch to its own house.", house=house.display_name,
+                    batches=", ".join(flock.name or new_batch for flock, new_batch in batches.values())))
+            [(flock, new_batch)] = batches.values()
+            house._farm_check_available_for_batch(flock, new_batch, moves=self)
+
+    def _farm_check_birds_can_enter(self, line, house):
+        """Rules on the birds themselves, whatever the house holds."""
+        self.ensure_one()
+        lot = line.lot_id
+        stages = dict(lot._fields['flock_stage']._description_selection(self.env))
+        if lot.is_flock_batch:
+            if lot.flock_stage in FLOCK_END_STAGES and not self._farm_corrects_ended_flock(lot):
+                raise UserError(_(
+                    "%(flock)s is %(stage)s: its birds cannot be moved into %(house)s.",
+                    flock=lot.name, stage=stages[lot.flock_stage], house=house.display_name))
+            return
+        if house.farm_hierarchy_level == 'cage':
+            raise UserError(_(
+                "%(lot)s is not a flock: day-old chicks cannot be placed directly in %(house)s. Dispatch them to a "
+                "Brooding Nursery, then use Allocate to Cages.",
+                lot=lot.name or line.lot_name or self.product_id.display_name, house=house.display_name))
+        flock = self.farm_flock_lot_id
+        if flock.flock_stage and flock.flock_stage != 'brooding':
+            raise UserError(_(
+                "Day-old chicks cannot join %(flock)s: it is %(stage)s. Chicks are only added to a batch that is "
+                "still Brooding. Enter a new flock lot.", flock=flock.name, stage=stages[flock.flock_stage]))
+
+    def _farm_corrects_ended_flock(self, flock):
+        """True when the move only puts back birds that never really left a spent or closed flock."""
+        return False
+
+    def _farm_get_incoming_batch(self, line, house):
+        """(flock, name of a new flock): the batch the birds of `line` belong to once they are in `house`. The
+        flock is empty when its lot is only created on validation (Approach B); both are empty when the clerk has
+        still to enter it (Approach A)."""
+        self.ensure_one()
+        if line.lot_id.is_flock_batch:
+            return line.lot_id, False
+        if self.farm_flock_lot_id:
+            return self.farm_flock_lot_id, False
+        if self.company_id.farm_lot_generation_mode == 'manual' or house.farm_hierarchy_level not in PLACEMENT_LEVELS:
+            return self.env['stock.lot'], False
+        if self.product_id.farm_flock_type == 'broiler':
+            arrival = self._farm_broiler_arrival_date(line.lot_id)
+            batch = self._farm_find_broiler_batch(house, arrival)
+            name = _("a new broiler batch (chicks of %s)", format_date(self.env, arrival))
+        else:
+            batch, name = self._farm_find_layer_flock(house, line.lot_id)
+        return batch, not batch and name
+
+    def _farm_get_open_batches(self, houses):
+        """[(house, flock, name of a new flock)]: the batches this open move holds or plans in `houses`."""
+        self.ensure_one()
+        if not self.product_id.is_farm_bird:
+            # feed or medication still to be given to a flock
+            batches = [(houses & self.farm_location_id, self.farm_flock_lot_id, False)]
+        elif self.move_line_ids:
+            batches = []
+            for line in self.move_line_ids:
+                source = houses._farm_house_containing(line.location_id)
+                destination = houses._farm_house_containing(line.location_dest_id)
+                if source and line.lot_id.is_flock_batch:
+                    batches.append((source, line.lot_id, False))
+                if destination:
+                    batches.append((destination, *self._farm_get_incoming_batch(line, destination)))
+        else:
+            batches = [(houses._farm_house_containing(location), self.farm_flock_lot_id, False)
+                       for location in self.location_id | self.location_dest_id]
+        return [(house, flock, name) for house, flock, name in batches if house and (flock or name)]
 
     def _farm_stamp_arrival_date(self):
         """A chick receipt from the hatchery dates its lot: the flock age counts from that day."""
@@ -249,26 +351,32 @@ class StockMove(models.Model):
             lot_date = source_lot.farm_arrival_date
         return f"{code}-{lot_date.strftime('%d-%m-%Y')}"
 
-    def _farm_generate_flock_lot(self, brooding, source_lot):
-        """Approach B. A flock of that name still in brooding is reused: more chicks of the same arrival join
-        it. A flock of that name that has already left brooding is another flock: the new one gets a suffix."""
+    def _farm_find_layer_flock(self, brooding, source_lot):
+        """(existing lot or empty, name) of the flock lot Approach B places the chicks under. A flock of that name
+        still in brooding is reused: more chicks of the same arrival join it. A flock of that name that has already
+        left brooding is another flock: the new one gets a suffix."""
         self.ensure_one()
-        if self.product_id.farm_flock_type == 'broiler':
-            return self._farm_generate_broiler_batch(brooding, source_lot)
-        Lot = self.env['stock.lot']
         base = self._farm_flock_lot_name(brooding, source_lot)
         name, suffix = base, 1
         while True:
-            flock = Lot.search([('product_id', '=', self.product_id.id), ('name', '=', name),
-                                ('company_id', 'in', [self.company_id.id, False])], limit=1)
-            if not flock or (flock.is_flock_batch and flock.flock_stage == 'brooding'):
-                break
-            if not flock.is_flock_batch:
-                raise UserError(_("The lot %s already exists and is not a flock. Rename it, or enter the flock "
-                                  "lot on the transfer.", name))
+            lot = self.env['stock.lot'].search([
+                ('product_id', '=', self.product_id.id), ('name', '=', name),
+                ('company_id', 'in', [self.company_id.id, False])], limit=1)
+            if not lot or not lot.is_flock_batch or lot.flock_stage == 'brooding':
+                return lot, name
             suffix += 1
             name = f"{base}-{suffix}"
-        return flock or Lot.create({
+
+    def _farm_generate_flock_lot(self, brooding, source_lot):
+        """Approach B: the flock found under the estate name, or a new one."""
+        self.ensure_one()
+        if self.product_id.farm_flock_type == 'broiler':
+            return self._farm_generate_broiler_batch(brooding, source_lot)
+        flock, name = self._farm_find_layer_flock(brooding, source_lot)
+        if flock and not flock.is_flock_batch:
+            raise UserError(_("The lot %s already exists and is not a flock. Rename it, or enter the flock "
+                              "lot on the transfer.", name))
+        return flock or self.env['stock.lot'].create({
             'name': name,
             'product_id': self.product_id.id,
             'company_id': self.company_id.id,
@@ -276,15 +384,20 @@ class StockMove(models.Model):
             'farm_location_id': brooding.parent_farm_location_id.id,
         })
 
-    def _farm_generate_broiler_batch(self, shed, source_lot):
-        """Approach B for broilers: a shed is filled all-in, so chicks of the same arrival joining a batch already
-        in the shed (not yet harvested) are part of it; otherwise a new batch is numbered from the broiler batch
-        sequence."""
-        self.ensure_one()
-        arrival = source_lot.farm_arrival_date or fields.Date.context_today(self, self.date)
-        batch = shed._get_flock_lots().filtered(
-            lambda lot: lot.product_id == self.product_id and lot.flock_stage in ('brooding', 'growing')
+    def _farm_broiler_arrival_date(self, source_lot):
+        return source_lot.farm_arrival_date or fields.Date.context_today(self, self.date)
+
+    def _farm_find_broiler_batch(self, shed, arrival):
+        """A shed is filled all-in: chicks of the same arrival as the batch still Brooding in it are part of it."""
+        return shed._get_flock_lots().filtered(
+            lambda lot: lot.product_id == self.product_id and lot.flock_stage == 'brooding'
             and lot.farm_arrival_date == arrival)[:1]
+
+    def _farm_generate_broiler_batch(self, shed, source_lot):
+        """Approach B for broilers: the batch of the same arrival still Brooding in the shed, otherwise a new batch
+        numbered from the broiler batch sequence."""
+        self.ensure_one()
+        batch = self._farm_find_broiler_batch(shed, self._farm_broiler_arrival_date(source_lot))
         if batch:
             return batch
         name = self.env['ir.sequence'].with_company(self.company_id).next_by_code('farm.broiler.batch')

@@ -124,6 +124,7 @@ class FarmFeedLog(models.Model):
                 raise UserError(_("Only draft feed logs can be confirmed."))
             if not log.line_ids:
                 raise UserError(_("Please add at least one feed or medication line before confirming."))
+            log.flock_lot_id._farm_check_accepts_logs()
             if not log.location_id.get_live_bird_count(log.flock_lot_id):
                 raise UserError(_("Flock %(flock)s has no live birds in %(location)s.",
                                   flock=log.flock_lot_id.name, location=log.location_id.display_name))

@@ -79,7 +79,7 @@ class FarmCageAllocationWizard(models.TransientModel):
     def action_split_equally(self):
         """Share the birds over the free cages of the list; the remainder goes to the first cages."""
         self.ensure_one()
-        lines = self.line_ids.filtered(lambda l: not l.other_flock_ids)
+        lines = self.line_ids.filtered(lambda l: not l.cage_location_id._farm_get_unavailability(self.lot_id))
         if not lines:
             raise UserError(_("This farm has no free cage. Create the cages under the farm, or empty them first."))
         total = int(self._available_for(self.brooding_location_id, self.lot_id))
@@ -108,10 +108,7 @@ class FarmCageAllocationWizard(models.TransientModel):
                 raise UserError(_("%(cage)s is not a cage of farm %(farm)s.",
                                   cage=cage.display_name, farm=brooding.parent_farm_location_id.display_name))
             # one flock per cage: egg collections and cage costs are charged to the flock living in the cage
-            other = cage._get_flock_lots() - lot
-            if other:
-                raise UserError(_("Cage %(cage)s still holds flock %(flock)s. Deplete and sanitize it first.",
-                                  cage=cage.display_name, flock=", ".join(other.mapped('name'))))
+            cage._farm_check_available_for_batch(lot)
         total = sum(per_cage.values())
         product = lot.product_id
         available = self._available_for(brooding, lot)

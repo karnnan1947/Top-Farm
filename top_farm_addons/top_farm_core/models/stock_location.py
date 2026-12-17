@@ -1,11 +1,18 @@
 # -*- coding: utf-8 -*-
+from collections import defaultdict
+
 from odoo import api, fields, models, _
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools import float_compare
+
+from .stock_lot import BROILER_LIVE_STAGES
 
 # Bird houses: the locations live birds are kept in. Laying sheds only group cages.
 BIRD_HOUSE_LEVELS = ('brooding', 'broiler_shed', 'cage')
 # Houses day-old chicks are placed in, where their flock lot is created
 PLACEMENT_LEVELS = ('brooding', 'broiler_shed')
+# Stock moves that are planned or reserved but not done yet
+OPEN_MOVE_STATES = ('waiting', 'confirmed', 'partially_available', 'assigned')
 
 
 class StockLocation(models.Model):
@@ -62,6 +69,22 @@ class StockLocation(models.Model):
         'stock.lot', string='Flocks Present', compute='_compute_flock_lot_ids',
         help="Flock lots with live birds in this location (and its sublocations) now.")
 
+    # One batch per house: a brooding nursery, broiler shed or cage takes a new batch only once it is Available
+    farm_house_status = fields.Selection([
+        ('available', 'Available'),
+        ('occupied', 'Occupied'),
+        ('cleanup_required', 'Cleanup Required'),
+    ], string='House Status', compute='_compute_farm_house_status', compute_sudo=True,
+        help="Available: no bird and nothing pending, a new batch can be placed.\n"
+             "Occupied: live birds are in the house; no other batch can enter.\n"
+             "Cleanup Required: no bird is left, but something is still open in the house (a transfer, a log, or a "
+             "broiler batch not closed yet).")
+    farm_current_flock_id = fields.Many2one(
+        'stock.lot', string='Current Batch', compute='_compute_farm_house_status', compute_sudo=True,
+        help="Flock or batch living in the house now.")
+    farm_house_block_reason = fields.Text(
+        string='Not Available Because', compute='_compute_farm_house_status', compute_sudo=True)
+
     farm_broiler_cost_pool = fields.Boolean(
         string='Broiler Cost Pool',
         help="Virtual location receiving the feed, medication and dead birds of broiler batches. Their cost stays "
@@ -100,6 +123,26 @@ class StockLocation(models.Model):
     def _compute_flock_lot_ids(self):
         for loc in self:
             loc.flock_lot_ids = loc._origin._get_flock_lots() if loc._origin.id else False
+
+    def _compute_farm_house_status(self):
+        houses = self._origin.filtered(lambda loc: loc.id and loc.farm_hierarchy_level in BIRD_HOUSE_LEVELS)
+        birds = houses._farm_get_birds_by_lot()
+        blockers = houses.filtered(lambda house: not birds[house.id])._farm_get_blockers()
+        for loc in self:
+            status, flock, reason = False, self.env['stock.lot'], False
+            house_id = loc._origin.id
+            if birds.get(house_id):
+                status = 'occupied'
+                flock = max(birds[house_id], key=birds[house_id].get)
+                reason = self._farm_describe_birds(birds[house_id])
+            elif blockers.get(house_id):
+                status = 'cleanup_required'
+                reason = "\n".join(blockers[house_id])
+            elif house_id in birds:
+                status = 'available'
+            loc.farm_house_status = status
+            loc.farm_current_flock_id = flock if flock.is_flock_batch else False
+            loc.farm_house_block_reason = reason
 
     # -------------------------------------------------------------------------
     # CONSTRAINTS
@@ -168,6 +211,135 @@ class StockLocation(models.Model):
             ('location_id', 'child_of', self.id), ('product_id.is_farm_bird', '=', True),
             ('quantity', '>', 0), ('lot_id.is_flock_batch', '=', True)])
         return quants.lot_id
+
+    # -------------------------------------------------------------------------
+    # HOUSE OCCUPANCY: one batch per brooding nursery, broiler shed or cage
+    # -------------------------------------------------------------------------
+    def _farm_get_houses(self):
+        """The bird houses these locations are, or are inside of (nothing for a location outside the houses)."""
+        houses = self.browse()
+        for location in self:
+            while location and location.farm_hierarchy_level not in BIRD_HOUSE_LEVELS:
+                location = location.location_id
+            houses |= location
+        return houses
+
+    def _farm_house_containing(self, location):
+        """The house of `self` that is `location` or contains it."""
+        ids = set(self.ids)
+        for location_id in reversed((location.parent_path or '').split('/')[:-1]):
+            if int(location_id) in ids:
+                return self.browse(int(location_id))
+        return self.browse()
+
+    def _farm_get_birds_by_lot(self):
+        """{house id: {lot: live birds}} of the birds on hand in each house, whatever their lot: chicks still under
+        their hatchery lot occupy the house too."""
+        birds = {house.id: defaultdict(float) for house in self}
+        if self:
+            for location, lot, quantity in self.env['stock.quant'].sudo()._read_group(
+                    [('location_id', 'child_of', self.ids), ('product_id.is_farm_bird', '=', True)],
+                    ['location_id', 'lot_id'], ['quantity:sum']):
+                birds[self._farm_house_containing(location).id][lot] += quantity
+        return {house_id: {lot: quantity for lot, quantity in lots.items()
+                           if float_compare(quantity, 0.0, precision_digits=2) > 0}
+                for house_id, lots in birds.items()}
+
+    @api.model
+    def _farm_describe_birds(self, birds):
+        """'120 live birds of X (Spent / Depleted), 50 live birds of Y (Laying)'"""
+        stages = dict(self.env['stock.lot']._fields['flock_stage']._description_selection(self.env))
+        parts = []
+        for lot, quantity in birds.items():
+            values = {'birds': f"{quantity:,.0f}", 'flock': lot.name or _("no lot")}
+            if lot.flock_stage:
+                parts.append(_("%(birds)s live birds of %(flock)s (%(stage)s)", stage=stages[lot.flock_stage], **values))
+            else:
+                parts.append(_("%(birds)s live birds of %(flock)s", **values))
+        return ", ".join(parts)
+
+    def _farm_get_pending_house_blockers(self, flock):
+        """{house id: [reason]}: documents of a batch other than `flock` (of any batch when it is empty) that are
+        still open in each house, even when its last bird is gone. Extended by the modules that own the documents
+        (feed logs, egg collections, mortality logs).
+
+        Here, a broiler batch that lost its last bird without being closed: its Broiler Cost Pool is not settled
+        yet. A batch still alive in another shed cannot be closed, so it does not hold the shed it has left."""
+        blockers = defaultdict(list)
+        sheds = self.filtered(lambda house: house.farm_hierarchy_level == 'broiler_shed')
+        if not sheds:
+            return blockers
+        batches = self.env['stock.lot'].sudo().search([
+            ('is_flock_batch', '=', True), ('flock_type', '=', 'broiler'),
+            ('flock_stage', 'in', BROILER_LIVE_STAGES), ('id', '!=', flock.id)])
+        live = batches._get_live_bird_counts()
+        batches = batches.filtered(lambda batch: not live.get(batch.id))
+        if batches:
+            for location, batch in self.env['stock.move.line'].sudo()._read_group(
+                    [('state', '=', 'done'), ('lot_id', 'in', batches.ids),
+                     ('location_dest_id', 'child_of', sheds.ids)],
+                    ['location_dest_id', 'lot_id']):
+                shed = sheds._farm_house_containing(location)
+                reason = _("Broiler batch %s has no live bird left but is not closed: use Close Batch on it.",
+                           batch.name)
+                if reason not in blockers[shed.id]:
+                    blockers[shed.id].append(reason)
+        return blockers
+
+    def _farm_get_open_move_blockers(self, flock, new_batch, moves):
+        """{house id: [reason]}: stock moves of another batch planned or reserved in each house, except `moves`, the
+        ones being validated. A move whose batch is not known yet is left out: it is checked when it is validated."""
+        blockers = defaultdict(list)
+        if not self:
+            return blockers
+        open_moves = self.env['stock.move'].sudo().search([
+            ('state', 'in', OPEN_MOVE_STATES), ('id', 'not in', moves.ids), ('farm_lot_conversion', '=', False),
+            '|', ('farm_location_id', 'in', self.ids),
+            '&', ('product_id.is_farm_bird', '=', True),
+            '|', '|', '|', ('location_id', 'child_of', self.ids), ('location_dest_id', 'child_of', self.ids),
+            ('move_line_ids.location_id', 'child_of', self.ids),
+            ('move_line_ids.location_dest_id', 'child_of', self.ids)])
+        for move in open_moves:
+            for house, batch, name in move._farm_get_open_batches(self):
+                if (batch.id or name) != (flock.id or new_batch):
+                    reason = _("Transfer %(transfer)s of %(batch)s is still open: validate or cancel it.",
+                               transfer=move.reference or move.origin or move.product_id.display_name,
+                               batch=batch.name or name)
+                    if reason not in blockers[house.id]:
+                        blockers[house.id].append(reason)
+        return blockers
+
+    def _farm_get_blockers(self, flock=None, new_batch=False, moves=None):
+        """{house id: [reason]}: everything but live birds that keeps each house from the batch `flock`, or from the
+        flock that will be created under the name `new_batch`."""
+        flock = flock or self.env['stock.lot']
+        open_moves = self._farm_get_open_move_blockers(flock, new_batch, moves or self.env['stock.move'])
+        documents = self._farm_get_pending_house_blockers(flock)
+        return {house.id: open_moves[house.id] + documents[house.id] for house in self}
+
+    def _farm_get_unavailability(self, flock=None, new_batch=False, moves=None):
+        """Why the house cannot take the batch now (empty when it can)."""
+        self.ensure_one()
+        flock = flock or self.env['stock.lot']
+        batch = flock.name or new_batch or _("another batch")
+        others = {lot: birds for lot, birds in self._farm_get_birds_by_lot()[self.id].items()
+                  if not flock or lot != flock}
+        if others:
+            return _(
+                "%(house)s cannot take %(batch)s: it still holds %(birds)s. A house holds one batch at a time. "
+                "Clear it to 0 birds first (harvest, cull, sale, mortality or transfer), or choose another house.",
+                house=self.display_name, batch=batch, birds=self._farm_describe_birds(others))
+        blockers = self._farm_get_blockers(flock, new_batch, moves)[self.id]
+        if blockers:
+            return _("%(house)s cannot take %(batch)s yet, cleanup is required:\n%(reasons)s",
+                     house=self.display_name, batch=batch, reasons="\n".join(f"- {reason}" for reason in blockers))
+        return ""
+
+    def _farm_check_available_for_batch(self, flock=None, new_batch=False, moves=None):
+        """Refuse a second batch in the house: no live bird of another batch, and nothing of it pending."""
+        reason = self._farm_get_unavailability(flock, new_batch, moves)
+        if reason:
+            raise UserError(reason)
 
     # -------------------------------------------------------------------------
     # ACTIONS

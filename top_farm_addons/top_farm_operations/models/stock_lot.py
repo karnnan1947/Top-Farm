@@ -6,7 +6,8 @@ from markupsafe import Markup
 from odoo import api, fields, models, _
 from odoo.exceptions import AccessError, UserError
 
-from odoo.addons.top_farm_core.models.stock_lot import BROILER_LIVE_STAGES, POINT_OF_LAY_ACTIVITY
+from odoo.addons.top_farm_core.models.stock_lot import (
+    BROILER_LIVE_STAGES, FLOCK_END_STAGES, POINT_OF_LAY_ACTIVITY)
 
 from ..wizard.farm_broiler_harvest_wizard import BROILER_HARVEST_STAGES, LAYER_CULL_STAGES
 
@@ -108,6 +109,15 @@ class StockLot(models.Model):
                     ['farm_broiler_lot_id'], ['farm_broiler_pool_cost:sum']):
                 releases[lot.id] = releases.get(lot.id, 0.0) + amount
         return releases
+
+    def _farm_check_accepts_logs(self):
+        """A spent flock or a closed batch takes no new feed, medication or egg collection."""
+        self.ensure_one()
+        if self.flock_stage in FLOCK_END_STAGES:
+            stages = dict(self._fields['flock_stage']._description_selection(self.env))
+            raise UserError(_(
+                "%(flock)s is %(stage)s: no feed, medication or egg collection can be confirmed for it any more.",
+                flock=self.name, stage=stages[self.flock_stage]))
 
     def _farm_harvest_stages(self):
         """Stages the birds of the flock can be converted into meat in: a broiler batch once it is Growing (never

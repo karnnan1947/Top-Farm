@@ -64,6 +64,12 @@
                                invisible="farm_hierarchy_level != 'cage'"/>
                     </group>
                     <group invisible="farm_hierarchy_level not in ('brooding', 'broiler_shed', 'cage')">
+                        <field name="farm_house_status" widget="badge"
+                               decoration-success="farm_house_status == 'available'"
+                               decoration-danger="farm_house_status == 'occupied'"
+                               decoration-warning="farm_house_status == 'cleanup_required'"/>
+                        <field name="farm_current_flock_id" invisible="not farm_current_flock_id"/>
+                        <field name="farm_house_block_reason" invisible="not farm_house_block_reason"/>
                         <field name="flock_lot_ids" widget="many2many_tags" readonly="1"/>
                     </group>
                 </group>
@@ -87,6 +93,13 @@
                        decoration-primary="farm_hierarchy_level == 'broiler_shed'"/>
                 <field name="farm_code" optional="show"/>
                 <field name="parent_farm_location_id" optional="show"/>
+                <!-- One batch per house: whether the house can take a new batch, and why not -->
+                <field name="farm_house_status" widget="badge"
+                       decoration-success="farm_house_status == 'available'"
+                       decoration-danger="farm_house_status == 'occupied'"
+                       decoration-warning="farm_house_status == 'cleanup_required'"/>
+                <field name="farm_current_flock_id" optional="hide"/>
+                <field name="farm_house_block_reason" optional="show"/>
                 <field name="flock_lot_ids" widget="many2many_tags"/>
                 <!-- No sum: a farm's count already includes its nurseries and cages -->
                 <field name="live_bird_count"/>
